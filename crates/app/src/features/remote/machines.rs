@@ -103,6 +103,9 @@ pub struct Machine {
     /// Its server said in its `hello` that a `close` with `undo` keeps the
     /// agent running that long; one that didn't stops it at once.
     close_undo: bool,
+    /// Its server said in its `hello` that it keeps the name a person gave
+    /// a session's tab (`label`); one that didn't isn't sent it.
+    labels: bool,
     terminal_sessions: bool,
     /// Present only on a connection whose hello offers this owner setting.
     pub(crate) idle_timeout: Option<IdleTimeout>,
@@ -690,6 +693,25 @@ impl Machine {
         remote_machines::host_offer(&self.saved, self.os.as_deref())
     }
 
+    /// What its session `info` is called where it is listed: its title, or,
+    /// with agents named after their folder, the label a person gave its
+    /// tab, else its folder's name.
+    pub fn shown_title(&self, info: &SessionInfo, cx: &App) -> String {
+        let folder = self.folder_name(info).unwrap_or_else(|| info.title.clone());
+        crate::features::workspace::agent_names::choice(cx).title(
+            info.label.as_deref(),
+            Some(info.title.clone()),
+            &folder,
+        )
+    }
+
+    /// The name of the folder its session `info` runs in, read as its
+    /// server's system reads paths.
+    fn folder_name(&self, info: &SessionInfo) -> Option<String> {
+        let cwd = info.cwd.as_deref()?;
+        Some(remote_machines::folder_name(cwd, self.os.as_deref()))
+    }
+
     /// How its session `info` reads now: what it does, or, while this
     /// machine is unreachable, what it did when last seen.
     pub fn status(&self, info: &SessionInfo) -> Option<remote_machines::SessionStatus> {
@@ -760,6 +782,7 @@ impl Machine {
             sessions: Vec::new(),
             closed: Vec::new(),
             close_undo: false,
+            labels: false,
             terminal_sessions: false,
             idle_timeout: None,
             bots: BotInventory::default(),
@@ -2088,6 +2111,7 @@ fn attached(
     let source = Arc::downgrade(&connection);
     machine.connection = Some(connection);
     machine.close_undo = close_undo;
+    machine.labels = plain::takes_labels(hello);
     machine.terminal_sessions = terminal_capability(&machine.saved, hello);
     // The relay advertises this only to the server's owner. Transport
     // (local, SSH or tailnet) alone does not grant that role.
@@ -2893,6 +2917,26 @@ pub fn session_ref(fingerprint: &str, session: &str, cx: &App) -> Option<Session
     Some(machine.session_at(session))
 }
 
+/// Tell the server of machine `fingerprint` the name a person gave its
+/// session `session`'s tab (`None`: none), so its rows elsewhere say it; a
+/// server that didn't say in its `hello` that it keeps one, or a machine not
+/// connected now, isn't told. Whether it was.
+pub fn label_session(fingerprint: &str, session: &str, label: Option<&str>, cx: &mut App) -> bool {
+    let Some(machine) = machine(fingerprint, cx) else {
+        return false;
+    };
+    let (true, Some(connection)) = (machine.labels, machine.connection.as_ref()) else {
+        return false;
+    };
+    match connection.send(&pi_rpc::remote::relay::label(session, label)) {
+        Ok(()) => true,
+        Err(err) => {
+            eprintln!("gentle-shell-gpui: could not name session {session}: {err:#}");
+            false
+        }
+    }
+}
+
 /// Whether the machine whose key is `fingerprint` last listed session
 /// `session` asleep: no agent of its own runs, and a message would start one.
 /// False for a server that doesn't say (one from before hibernation) and for
@@ -3140,6 +3184,7 @@ fn unreached(saved: Saved, state: State) -> Machine {
         sessions: Vec::new(),
         closed: Vec::new(),
         close_undo: false,
+        labels: false,
         terminal_sessions: false,
         idle_timeout: None,
         bots: BotInventory::default(),
@@ -3369,6 +3414,39 @@ fn listed_folder(
     ))
 }
 
+/// `at`'s machine and the session as that machine last listed it.
+fn listed<'a>(at: &SessionRef, cx: &'a App) -> Option<(&'a Machine, &'a SessionInfo)> {
+    let machine = cx
+        .try_global::<Remote>()?
+        .machines
+        .list
+        .iter()
+        .find(|machine| machine.saved.fingerprint == at.machine)?;
+    let info = machine
+        .sessions
+        .iter()
+        .find(|session| session.id == at.session)?;
+    Some((machine, info))
+}
+
+/// `at`'s name ([`Machine::shown_title`]) as its machine last listed it.
+pub fn listed_title(at: &SessionRef, cx: &App) -> Option<String> {
+    let (machine, info) = listed(at, cx)?;
+    Some(machine.shown_title(info, cx))
+}
+
+/// The label `at` has as its machine last listed it (`Some(None)`: none);
+/// `None` when the machine doesn't list it.
+pub fn listed_label(at: &SessionRef, cx: &App) -> Option<Option<String>> {
+    listed(at, cx).map(|(_, info)| info.label.clone())
+}
+
+/// The name of the folder `at` runs in, as its machine last listed it.
+pub fn listed_folder_name(at: &SessionRef, cx: &App) -> Option<String> {
+    let (machine, info) = listed(at, cx)?;
+    machine.folder_name(info)
+}
+
 /// Whether this machine's server, as it last listed its sessions, still
 /// runs `served`: listed, and its agent not stopped on a failure.
 pub fn serves(served: Option<&str>, cx: &App) -> bool {
@@ -3401,6 +3479,7 @@ pub(crate) fn serve_this_machine(connection: Connection, sessions: Vec<SessionIn
     let machine = &mut cx.global_mut::<Remote>().machines.list[0];
     machine.connection = Some(Arc::new(connection));
     machine.close_undo = true;
+    machine.labels = true;
     machine.list(sessions);
 }
 
@@ -3418,6 +3497,7 @@ pub(crate) fn serve_machine(
     let mut machine = unreached(saved, State::Connected);
     machine.connection = Some(Arc::new(connection));
     machine.close_undo = plain::closes_with_undo(hello);
+    machine.labels = plain::takes_labels(hello);
     machine.terminal_sessions = terminal_capability(&machine.saved, hello);
     machine.first_host_recovery = plain::supports_first_host_recovery(hello);
     machine.os = plain::server_os(hello).map(str::to_string);

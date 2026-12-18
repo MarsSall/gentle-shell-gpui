@@ -60,8 +60,9 @@ pub(crate) use machines::{
 };
 pub use machines::{
     Machine, State as MachineState, add as add_machine, asleep, browse, close as close_session,
-    engram_folder, engram_machines, files_folder, follow, is_server, listed_session_folder,
-    make_host, offers_close_undo, offers_engram, offers_exec, offers_files, open_session,
+    engram_folder, engram_machines, files_folder, follow, is_server, label_session,
+    listed_folder_name, listed_label, listed_session_folder, listed_title, make_host,
+    offers_close_undo, offers_engram, offers_exec, offers_files, open_session,
     open_session_with_prompt, opening as opening_session, reads_files_now,
     remove as remove_machine, rename as rename_machine, runs_exec_now, serves, session_cwd,
     session_folder, session_ref, start_here, start_session, take_first_prompt, terminal_folder,
