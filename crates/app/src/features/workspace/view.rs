@@ -1614,6 +1614,7 @@ exec /bin/cat >/dev/null
                     state: TabState::Unbuilt(SavedTab {
                         stamps: Default::default(),
                         layout: PaneTree::Leaf(SavedPane {
+                            label: None,
                             kind: PaneKind::Terminal,
                             cwd: std::env::temp_dir(),
                             path: None,

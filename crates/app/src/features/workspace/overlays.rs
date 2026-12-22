@@ -1912,6 +1912,7 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
         // A folder that's gone, so neither agent starts a backend.
         let saved = SavedPane {
+            label: None,
             kind: PaneKind::Agent,
             cwd: root.join("gone"),
             path: None,
@@ -2141,6 +2142,7 @@ mod tests {
                 workspace.update(cx, |ws, cx| {
                     assert!(ws.active_machine(cx).is_some(), "the remote tab");
                     let saved = super::super::SavedPane {
+                        label: None,
                         kind: super::super::PaneKind::Agent,
                         cwd: dir.0.join("gone"),
                         path: None,
