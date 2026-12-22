@@ -2382,7 +2382,7 @@ mod tests {
             .filter(|sent| ["attach", "open", "label"].contains(&sent["type"].as_str().unwrap()))
             .cloned()
             .collect();
-        assert_eq!(sent, [relay::paged_attach("served")]);
+        assert_eq!(sent, [relay::desktop_attach("served")]);
         let label = view.read_with(cx, |view, _| view.label().map(str::to_string));
         assert_eq!(label.as_deref(), Some("debugger"));
         std::fs::remove_dir_all(&dir).unwrap();

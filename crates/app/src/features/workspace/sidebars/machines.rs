@@ -224,7 +224,7 @@ impl Workspace {
                 // again on their own.
                 let nested: Vec<PaneId> = sessions
                     .iter()
-                    .filter_map(|(id, _, _)| self.split_session_tab(fingerprint, id, cx))
+                    .filter_map(|(id, ..)| self.split_session_tab(fingerprint, id, cx))
                     .flat_map(|(space, index)| self.spaces[space].tabs[index].leaves())
                     .collect();
                 let matching_open: Vec<_> = open

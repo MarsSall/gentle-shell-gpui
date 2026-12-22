@@ -6160,6 +6160,7 @@ mod tests {
             generation: 0,
             wake: Arc::default(),
             launch: None,
+            label: None,
             bot_id: None,
             questions: Vec::new(),
             running: false,
