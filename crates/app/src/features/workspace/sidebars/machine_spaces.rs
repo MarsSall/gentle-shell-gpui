@@ -44,8 +44,9 @@ impl MachineList {
     /// The rows `found` matches: a session by its title or folder, a shell
     /// by its title, or by its folder or id while it has none.
     pub fn matching(mut self, found: impl Fn(&str) -> bool) -> Self {
-        self.sessions
-            .retain(|info| found(&info.title) || info.cwd.as_deref().is_some_and(&found));
+        self.sessions.retain(|info| {
+            found(&info.title) || found(&info.shown) || info.cwd.as_deref().is_some_and(&found)
+        });
         self.open.retain(|(_, title)| found(title));
         self.detached
             .retain(|info| found(&info.cwd) || found(&info.terminal));

@@ -3459,7 +3459,7 @@ mod tests {
             let _ = window.draw(cx);
         });
         let row = cx
-            .debug_bounds("sidebar-remote-session")
+            .debug_bounds("sidebar-remote-session-0-0-0")
             .expect("the session's row")
             .center();
         cx.simulate_click(row, gpui_kit::Modifiers::none());
