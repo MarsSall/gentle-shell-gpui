@@ -1074,6 +1074,7 @@ impl Workspace {
                 guide = guide.child(self.remote_session_row(
                     format!("{ix}-w{w}-{n}"),
                     at,
+                    session.shown,
                     session.status,
                     None,
                     cx,
@@ -1172,6 +1173,7 @@ impl Workspace {
             .map(|info| ListedSession {
                 id: info.id.clone(),
                 title: info.title.clone(),
+                shown: info.title.clone(),
                 status: None,
                 cwd: info.cwd.clone(),
             })

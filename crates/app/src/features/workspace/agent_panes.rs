@@ -191,7 +191,7 @@ impl Workspace {
                 })
             })
             .ok_or_else(|| format!("no pane {id} in this tab"))?;
-        let (key, name) = self.pane_machine(&self.panes[&pane], cx);
+        let (key, name) = self.agent_pane_machine(&self.panes[&pane], cx);
         let allowed = cx.try_global::<OtherMachines>().is_some_and(|it| it.0);
         let switch = [
             language::text(cx, "settings.title"),
@@ -206,7 +206,7 @@ impl Workspace {
     /// The machine of `pane`: its key and its name as `list` shows it. A
     /// pane with no terminal or agent view yet is one of this computer:
     /// another machine's is built with its view.
-    fn pane_machine(&self, pane: &Pane, cx: &App) -> (String, String) {
+    fn agent_pane_machine(&self, pane: &Pane, cx: &App) -> (String, String) {
         let here = || {
             let this = gentle_core::remote_machines::THIS_MACHINE;
             (this.to_string(), THIS_COMPUTER.to_string())
@@ -283,7 +283,7 @@ impl Workspace {
                     }
                     _ => return None,
                 };
-                let (_, machine) = self.pane_machine(pane, cx);
+                let (_, machine) = self.agent_pane_machine(pane, cx);
                 Some((kind, machine, cwd, id))
             })
             .map(|(kind, machine, cwd, id)| {

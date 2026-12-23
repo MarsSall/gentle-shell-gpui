@@ -445,6 +445,8 @@ pub fn hello(terminals: bool) -> Value {
     hello["server"] = json!(crate::VERSION);
     // `close` with `undo` keeps the agent that long (plain::closes_with_undo).
     hello["closeUndo"] = json!(true);
+    // It keeps the name a person gave a session's tab (plain::takes_labels).
+    hello["labels"] = json!(true);
     // It runs `exec` for the machine's owner (plain::runs_exec), reads its
     // Engram (plain::runs_engram) and its files (plain::runs_files) for the
     // same clients, and when it has terminals (Unix) opens them for them
@@ -920,6 +922,9 @@ struct Session {
     pane_token: String,
     /// The pane ids its agent was given, and what each names.
     pane_handles: PaneHandles,
+    /// The name a person gave its tab (`label`), apart from its title:
+    /// only a client sets it, never its agent's own name.
+    label: Option<String>,
     /// The large images of the history last sent to a client, which it
     /// fetches by reference ([`Images`]).
     images: Images,
@@ -1288,6 +1293,7 @@ struct Start {
     bot_id: Option<String>,
     resume: Option<String>,
     restored: bool,
+    label: Option<String>,
 }
 
 struct Attachment {
@@ -1499,6 +1505,7 @@ impl State {
                 error: s.ended.clone(),
                 restored: s.restored,
                 closed: s.closed.is_some(),
+                label: s.label.clone(),
                 hibernated: !s.awake(),
                 session_file: s.session_file.clone(),
             })
@@ -1559,6 +1566,7 @@ impl State {
                 cwd: s.cwd.display().to_string(),
                 session_file: s.session_file.clone(),
                 launch: s.launch.clone(),
+                label: s.label.clone(),
                 bot_id: s.bot_id.clone(),
                 hibernated: !s.awake(),
             })
@@ -1640,6 +1648,7 @@ impl Server {
                     bot_id: entry.bot_id.clone(),
                     resume,
                     restored: true,
+                    label: entry.label,
                 })
             };
             match started {
@@ -1709,6 +1718,7 @@ impl Server {
             named: false,
             pane_token,
             pane_handles: PaneHandles::default(),
+            label: entry.label.clone(),
             images: Images::default(),
             image_file: Arc::default(),
         });
@@ -2866,6 +2876,16 @@ impl Server {
                     // nothing that would end it, so it is unlisted now.
                     drop(state);
                     self.unlist(&session);
+                }
+                Ok(None)
+            }
+            DeviceMessage::Label { session, label } => {
+                let mut state = self.state.lock().unwrap();
+                let found = state.session(&session).ok_or(NO_SESSION)?;
+                if found.label != label {
+                    found.label = label;
+                    state.persist(&self.saved_path());
+                    state.announce();
                 }
                 Ok(None)
             }
@@ -4190,6 +4210,7 @@ impl Server {
             bot_id: None,
             resume,
             restored: false,
+            label: None,
         })?;
         Ok(id)
     }
@@ -4277,6 +4298,7 @@ impl Server {
                 bot_id: Some(bot_id.to_owned()),
                 resume: Some(file),
                 restored: false,
+                label: None,
             };
             self.save_bot_conversation(&start)?;
             Ok::<_, String>((start, process, incoming, pane_token))
@@ -4354,6 +4376,7 @@ impl Server {
                 cwd: start.cwd.display().to_string(),
                 session_file: start.resume.clone(),
                 launch: None,
+                label: start.label.clone(),
                 bot_id: start.bot_id.clone(),
                 hibernated: false,
             },
@@ -4547,6 +4570,7 @@ impl Server {
                 named: false,
                 pane_token,
                 pane_handles: PaneHandles::default(),
+                label: start.label,
                 images: Images::default(),
                 image_file: Arc::default(),
             });
@@ -5584,6 +5608,7 @@ mod tests {
                     cwd: String::new(),
                     session_file: None,
                     launch: None,
+                    label: None,
                     bot_id: None,
                     hibernated: true,
                 },
@@ -6115,6 +6140,7 @@ mod tests {
                     cwd: String::new(),
                     session_file: None,
                     launch: None,
+                    label: None,
                     bot_id: None,
                     hibernated: true,
                 },
@@ -6324,6 +6350,8 @@ mod tests {
             generation: 0,
             wake: Arc::default(),
             launch: None,
+            label: None,
+            cancels: Default::default(),
             bot_id: None,
             questions: Vec::new(),
             running: false,
