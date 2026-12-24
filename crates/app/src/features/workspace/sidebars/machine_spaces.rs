@@ -1099,13 +1099,16 @@ impl Workspace {
             } = inside;
             for (n, session) in sessions.into_iter().enumerate() {
                 let at = session.at(saved);
-                guide = guide.child(self.remote_session_row(
-                    format!("{ix}-w{w}-{n}"),
-                    at,
-                    session.status,
-                    None,
-                    cx,
-                ));
+                let split = self.split_session_rows(&at.machine, &at.session, cx);
+                guide = guide
+                    .child(self.remote_session_row(
+                        format!("{ix}-w{w}-{n}"),
+                        at,
+                        session.status,
+                        None,
+                        cx,
+                    ))
+                    .children(split);
             }
             let mut shells: Vec<AnyElement> = Vec::new();
             for (pane, title) in open_shells {
