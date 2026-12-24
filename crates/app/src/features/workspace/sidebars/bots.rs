@@ -1926,7 +1926,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             next_of(&mut cx, &relay, "attach"),
-            wire::paged_attach(session)
+            wire::desktop_attach(session)
         );
         redraw_until(&mut cx, |cx| !drawn(cx, "bot-composer"));
         assert!(
@@ -1979,7 +1979,7 @@ mod tests {
         click(&mut cx, &format!("bot-assignment-{assignment}"));
         assert_eq!(
             next_of(&mut cx, &relay, "attach"),
-            wire::paged_attach(session)
+            wire::desktop_attach(session)
         );
         assert_eq!(tabs(&mut cx), before + 1);
         // Again: the tab it has shows; nothing else is asked.
@@ -2032,7 +2032,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             next_of(&mut cx, &relay, "attach"),
-            wire::paged_attach(session)
+            wire::desktop_attach(session)
         );
     }
 
