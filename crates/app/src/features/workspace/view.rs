@@ -2822,6 +2822,7 @@ done"#;
                         needs_you,
                         done_unseen,
                         seen_run: 0,
+                        opened_by: None,
                         todo: None,
                         _subscriptions: Vec::new(),
                     },
