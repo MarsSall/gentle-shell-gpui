@@ -4,6 +4,7 @@
 
 pub(in crate::features) mod command_center;
 mod conversation_only;
+mod first_prompt;
 mod profile_switch;
 mod remote_profiles;
 mod remote_resume;
