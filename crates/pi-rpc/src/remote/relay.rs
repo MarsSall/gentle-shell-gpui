@@ -2756,7 +2756,8 @@ fn desktop_payload(message: &Value) -> Result<(String, bool), String> {
                     | "get_background_subagents"
                     | "get_profile_binding"
                     | "get_auth_status"
-                    | "get_telemetry",
+                    | "get_telemetry"
+                    | "voice_status",
                 ) => true,
                 _ => false,
             };
