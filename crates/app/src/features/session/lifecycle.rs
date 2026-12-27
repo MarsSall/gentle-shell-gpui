@@ -461,6 +461,12 @@ impl SessionView {
         self.backend.after_setup = false;
         self._after_setup = Task::ready(());
         self.shutdown_link();
+        // A process of the tab's own ends here; a server's session is
+        // attached again, and its snapshot tells what it got.
+        if self.process().is_some() {
+            self.give_back_held(cx);
+        }
+        self.shown_attachment = None;
         self.backend.started = true;
         self.backend.status = BackendStatus::Starting;
         self.backend.launching_session = None;
@@ -513,6 +519,7 @@ impl SessionView {
         // resume for when the folder is back, never resuming it elsewhere.
         if !self.cwd.is_dir() {
             self.backend.status = BackendStatus::FolderMissing;
+            self.give_back_held(cx);
             self.models.provisional = Provisional::Off;
             self._provisional = Task::ready(());
             // The replaced backend's events (its exit) no longer reach the tab.
@@ -582,6 +589,7 @@ impl SessionView {
             if here && let Err(why) = this_machine_up(&this, cx).await {
                 let _ = this.update(cx, |this, cx| {
                     this.backend.status = BackendStatus::Failed(why);
+                    this.give_back_held(cx);
                     this.backend.launching_session = None;
                     this.sync_chrome(cx);
                     cx.notify();
@@ -620,6 +628,7 @@ impl SessionView {
                 Err(error) => {
                     let _ = this.update(cx, |this, cx| {
                         this.backend.status = BackendStatus::Failed(format!("{error:#}"));
+                        this.give_back_held(cx);
                         this.backend.launching_session = None;
                         this.sync_chrome(cx);
                         cx.notify();
@@ -667,6 +676,7 @@ impl SessionView {
                         Err(why) => {
                             let _ = this.update(cx, |this, cx| {
                                 this.backend.status = BackendStatus::Failed(why);
+                                this.give_back_held(cx);
                                 this.backend.launching_session = None;
                                 this.sync_chrome(cx);
                                 cx.notify();
@@ -712,6 +722,7 @@ impl SessionView {
                 Err(error) => {
                     let _ = this.update(cx, |this, cx| {
                         this.backend.status = BackendStatus::Failed(format!("{error:#}"));
+                        this.give_back_held(cx);
                         this.backend.launching_session = None;
                         this.sync_chrome(cx);
                         cx.notify();
@@ -807,7 +818,10 @@ impl SessionView {
                     apply_incoming(&this, &rx, cx).await;
                 });
             }
-            Err(error) => self.backend.status = BackendStatus::Failed(error),
+            Err(error) => {
+                self.backend.status = BackendStatus::Failed(error);
+                self.give_back_held(cx);
+            }
         }
         self.sync_chrome(cx);
         cx.notify();
@@ -942,6 +956,7 @@ impl SessionView {
 
     /// Forget the conversation shown, for another one on the same backend.
     pub(super) fn reset_conversation(&mut self) {
+        self.conversation_read = false;
         self.history.clear();
         self.transcript = Transcript::default();
         self.backend.preload = Preload::Off;

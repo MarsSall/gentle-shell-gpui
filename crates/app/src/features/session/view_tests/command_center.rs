@@ -55,6 +55,18 @@ impl SessionView {
         dialog.asked_at = crate::features::session::agents::now_ms() - minutes * 60_000;
     }
 
+    /// It starts with `prompt`, as `-p` asks.
+    #[cfg(unix)]
+    pub(crate) fn starts_with(&mut self, prompt: &str) {
+        self.backend.pending_prompt = Some(prompt.into());
+    }
+
+    /// What its composer holds.
+    #[cfg(unix)]
+    pub(crate) fn written(&self, cx: &gpui_kit::App) -> String {
+        self.composer.read(cx).value().to_string()
+    }
+
     /// The notices its conversation shows.
     #[cfg(unix)]
     pub(crate) fn notices(&self) -> Vec<String> {

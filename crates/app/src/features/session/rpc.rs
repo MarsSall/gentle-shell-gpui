@@ -13,6 +13,7 @@ use pi_rpc::PiProcess;
 use pi_rpc::desktop_rpc::{ConfigStore, ConfigWrite, DesktopMethod, ReviewScope, Telemetry};
 use serde_json::{Value, json};
 
+use super::held::{ComposerDraft, unanswered};
 use super::state::desktop::config::Applied as ConfigApplied;
 use super::state::desktop::design::Applied as DesignApplied;
 use super::state::desktop::output::Applied as OutputApplied;
@@ -1196,6 +1197,7 @@ impl SessionView {
         {
             return;
         }
+        self.shown_attachment = snapshot["attachment"].as_u64();
         self.reconnecting = false;
         self.waking = None;
         // Image fetches sent before it may have been lost on the way.
@@ -1299,12 +1301,14 @@ impl SessionView {
         self.refresh_thinking_levels(cx);
         self.refresh_commands(cx);
         self.refresh_stats(cx);
+        self.conversation_read = true;
         if starting {
             self.refresh_model_default(cx);
             self.run_pending_actions(cx);
         } else {
             self.run_pending_prompt(cx);
         }
+        self.settle_held(cx);
     }
 
     fn note_incomplete_history(&mut self, empty: bool, warning: String) {
@@ -1348,6 +1352,7 @@ impl SessionView {
     /// frame). Another one, or none, replaces it, and the prompt history and
     /// task list go back to what they were before the file seeded them.
     pub(super) fn conversation_answered(&mut self, shown: Preload, messages: &[Value]) {
+        self.conversation_read = true;
         match shown {
             Preload::Shown(file) if same_conversation(&file.messages, messages) => {}
             Preload::Shown(file) => {
@@ -1569,23 +1574,37 @@ impl SessionView {
             self.live.stopping = self.turn_since();
             cx.notify();
             // Pi's Esc: take the queued messages out first so abort does not
-            // resume them. A failed clear leaves them queued: abort resumes
-            // them then, so nothing is lost.
+            // resume them. A refused clear leaves them queued: abort resumes
+            // them then, so nothing is lost. One whose answer got lost may
+            // have taken them out: the rows shown are the only copy.
+            let shown = self.activity.queue.clone();
+            let rows = self.hold_queue(&shown);
             self.request(
                 json!({"type": "clear_queue"}),
                 cx,
                 move |this, result, cx| {
+                    if result.as_ref().is_err_and(unanswered) {
+                        this.lose(&rows, cx);
+                    } else {
+                        this.release(&rows);
+                    }
                     let queued = result.map(|data| queued_text(&data)).unwrap_or_default();
+                    // Out of the queue, they are nowhere else until `abort`
+                    // answers.
+                    let held = (!queued.is_empty())
+                        .then(|| this.hold(&queued, ComposerDraft::message(&queued)));
                     this.request(json!({"type": "abort"}), cx, move |this, result, cx| {
                         let stopped = this.report(result).is_some();
-                        if queued.is_empty() {
+                        let Some(held) = held else {
                             return;
-                        }
+                        };
+                        this.release(&[held]);
                         if stopped && send_queued {
                             // Pi answers `abort` once its turn has ended, maybe
                             // before this tab has seen that turn end: a new
                             // prompt, never a steer.
-                            this.send_prompt_as(queued, Vec::new(), false, cx);
+                            let draft = ComposerDraft::message(&queued);
+                            this.send_prompt_as(queued, draft, false, cx);
                         } else {
                             // Not asked to send them, or the turn may still run
                             // and a send could steer it: the messages wait in
@@ -1600,21 +1619,11 @@ impl SessionView {
         }
     }
 
-    /// Put `text` in the composer ahead of the draft, a blank line apart,
-    /// with the cursor at the end. Pi hands queued text back without its
-    /// images: an `[Image #N]` in it shows as `🖼 #N`, so it is not taken
-    /// for the draft's own image.
+    /// Put `text` in the composer ahead of the draft. Pi hands queued text
+    /// back without its images: an `[Image #N]` in it shows as `🖼 #N`, so it
+    /// is not taken for the draft's own image.
     fn put_ahead_of_draft(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let text = attachments::chip_text(text);
-        let draft = self.composer.read(cx).value().to_string();
-        let text = [text.as_str(), draft.as_str()]
-            .into_iter()
-            .filter(|part| !part.trim().is_empty())
-            .collect::<Vec<_>>()
-            .join("\n\n");
-        let end = text.len();
-        self.set_composer_text(text, end, window, cx);
-        cx.notify();
+        self.put_ahead(ComposerDraft::message(text), window, cx);
     }
 
     /// Edit the queued message `target` (as its row showed it) without
@@ -1623,9 +1632,10 @@ impl SessionView {
     /// ahead of the draft, and the others are queued again in their order
     /// and queue. One delivered meanwhile is not invented; once the turn has
     /// ended, every returned text waits in the composer instead. Pi returns
-    /// texts only: images queued with them are lost. A failed clear leaves
-    /// the queue as it was. Enter sends nothing until the answer, so nothing
-    /// lands ahead of the messages queued again.
+    /// texts only: images queued with them are lost. A refused clear leaves
+    /// the queue as it was; one whose answer got lost gives the rows' texts
+    /// back once the conversation is. Enter sends nothing until the answer,
+    /// so nothing lands ahead of the messages queued again.
     pub(super) fn edit_queued(
         &mut self,
         target: gentle_core::message_queue::EditTarget,
@@ -1642,12 +1652,19 @@ impl SessionView {
         // The rows go at once, so a second click can't clear the queue
         // again before the first answer; they come back if the clear fails.
         let shown = std::mem::take(&mut self.activity.queue);
+        let rows = self.hold_queue(&shown);
         cx.notify();
         self.request(
             json!({"type": "clear_queue"}),
             cx,
             move |this, result, cx| {
                 this.activity.editing = None;
+                if result.as_ref().is_err_and(unanswered) {
+                    this.lose(&rows, cx);
+                    this.report(result);
+                    return;
+                }
+                this.release(&rows);
                 let Some(data) = this.report(result) else {
                     // Not after the turn ended: those rows would be stale.
                     if this.activity.queue.is_empty() && this.transcript.running {
@@ -1692,7 +1709,7 @@ impl SessionView {
     /// Queue `message` again behind the running turn: steering as the
     /// steering with `steer`, a follow-up with `follow_up`. Neither starts a
     /// turn; one refused (the turn ended meanwhile) waits in the composer
-    /// instead of being lost.
+    /// instead of being lost, and one lost on its way goes by `held.rs`.
     fn requeue(
         &mut self,
         message: gentle_core::message_queue::QueuedMessage,
@@ -1704,13 +1721,10 @@ impl SessionView {
             QueueKind::FollowUp => "follow_up",
         };
         let text = message.text;
+        let held = self.hold(&text, ComposerDraft::message(&text));
         let command = json!({"type": kind, "message": text});
         self.request(command, cx, move |this, result, cx| {
-            if this.report(result).is_none() {
-                this.in_window(cx, move |this, window, cx| {
-                    this.put_ahead_of_draft(&text, window, cx);
-                });
-            }
+            this.held_answered(held, result, cx);
         });
     }
 
@@ -1941,28 +1955,32 @@ impl SessionView {
     }
 
     pub(super) fn send_prompt(&mut self, text: String, cx: &mut Context<Self>) {
-        self.send_prompt_with(text, Vec::new(), cx);
+        let draft = ComposerDraft::message(&text);
+        self.send_prompt_with(text, draft, cx);
     }
 
-    /// RPC `prompt`, or `steer` mid-turn, with `images`.
+    /// RPC `prompt`, or `steer` mid-turn, with the images of `draft`, which
+    /// `text` was written from: it comes back if the agent does not take it.
     pub(super) fn send_prompt_with(
         &mut self,
         text: String,
-        images: Vec<attachments::Attachment>,
+        draft: ComposerDraft,
         cx: &mut Context<Self>,
     ) {
         let steer = self.transcript.running;
-        self.send_prompt_as(text, images, steer, cx);
+        self.send_prompt_as(text, draft, steer, cx);
     }
 
-    /// RPC `prompt` with `images`, steering the running turn when `steer`.
+    /// [`Self::send_prompt_with`], steering the running turn when `steer`.
     fn send_prompt_as(
         &mut self,
         text: String,
-        images: Vec<attachments::Attachment>,
+        draft: ComposerDraft,
         steer: bool,
         cx: &mut Context<Self>,
     ) {
+        let images = draft.images.clone();
+        let held = self.hold(&text, draft);
         let command = attachments::prompt_command(&text, &images, steer);
         for image in &images {
             self.image_cache.insert(image);
@@ -1989,11 +2007,16 @@ impl SessionView {
         });
         let outside = std::mem::take(&mut self.from_outside).then_some(text);
         self.request(command, cx, move |this, result, cx| {
+            let lost = result.as_ref().is_err_and(unanswered);
             if let Some(text) = outside {
                 let refused = this.refusal(&result);
+                if refused.is_some() {
+                    // It goes back to where it was written.
+                    this.release(&[held]);
+                }
                 cx.emit(SessionEvent::Settled { text, refused });
             }
-            let reply = this.report(result);
+            let reply = this.held_answered(held, result, cx);
             // A command that answered on its own started no conversation.
             if reply
                 .as_ref()
@@ -2003,7 +2026,7 @@ impl SessionView {
             }
             if reply.is_some() {
                 this.live.reply_acknowledged();
-            } else {
+            } else if !lost {
                 this.live.reply_failed();
             }
             if let Some(id) = capture {

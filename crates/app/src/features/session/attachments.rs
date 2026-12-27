@@ -76,6 +76,22 @@ impl Attachment {
     }
 }
 
+/// `text` with its tokens of `kind` numbered `from` (at least 1) or higher
+/// moved up by `by`.
+pub fn shift_tokens(text: &str, kind: Kind, from: usize, by: usize) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut last = 0;
+    for (range, number) in find_tokens(text, kind) {
+        if by > 0 && number >= from {
+            out.push_str(&text[last..range.start]);
+            out.push_str(&token(kind, number.saturating_add(by)));
+            last = range.end;
+        }
+    }
+    out.push_str(&text[last..]);
+    out
+}
+
 /// What a dropped or picked path carried.
 #[derive(Debug)]
 pub enum Loaded {
