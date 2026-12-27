@@ -408,6 +408,36 @@ fn a_message_in_flight_when_the_session_ends_returns(cx: &mut TestAppContext) {
     assert_eq!(warnings(cx), 1);
 }
 
+/// A message can wake the session, whose new agent gives no snapshot: that
+/// agent has it, so it neither comes back nor goes again, and its answer or
+/// its loss still settles it.
+#[gpui_kit::test]
+fn a_message_that_woke_an_agent_without_a_snapshot_waits_for_its_answer(cx: &mut TestAppContext) {
+    let (view, mut played, cx) = tab(vec![listed(false)], cx);
+    let replaced = wire::agent_replaced(SESSION);
+    send_text(&view, &mut played, cx, "go");
+    played.session.deliver(&replaced);
+    played.settle(&view, cx);
+    assert_eq!(composer_text(&view, cx), "");
+    assert!(pending(&view, cx));
+    let refusal = json!({"success": false, "error": "no model selected"});
+    answer(&view, &mut played, cx, "prompt", refusal);
+    assert_eq!(composer_text(&view, cx), "go", "refused by the new agent");
+    assert_eq!(warnings(cx), 1);
+
+    send(&view, &mut played, cx);
+    played.session.deliver(&replaced);
+    played.settle(&view, cx);
+    lose_and_return(&view, &mut played, cx, json!([user("hello")]));
+    assert_eq!(composer_text(&view, cx), "go", "lost with the connection");
+    assert_eq!(warnings(cx), 2);
+    assert_eq!(
+        commands(&played, "prompt").len(),
+        2,
+        "never sent on its own"
+    );
+}
+
 /// An agent of the tab's own, with no server between, that exits with the
 /// message unanswered.
 #[cfg(unix)]
