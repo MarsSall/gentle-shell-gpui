@@ -1536,7 +1536,7 @@ mod remote_session {
         let (_host, _listener, client, served) = both_with(&temp, LIMITS);
         let (tab, _rx) = RemoteSession::new("s");
         tab.attach(Arc::new(client));
-        assert_eq!(next(&served), relay::paged_attach("s"));
+        assert_eq!(next(&served), relay::desktop_attach("s"));
         snapshot(&tab);
         let prompt = |message: String| json!({"type": "prompt", "message": message});
         // Both ids below have one digit, so their envelopes are as long.
@@ -1769,7 +1769,7 @@ mod remote_session {
         let (_host, _listener, client, served) = both_with(&temp, LIMITS);
         let (tab, rx) = RemoteSession::new("s");
         tab.attach(Arc::new(client));
-        assert_eq!(next(&served), relay::paged_attach("s"));
+        assert_eq!(next(&served), relay::desktop_attach("s"));
         snapshot(&tab);
         assert!(matches!(rx.try_recv(), Ok(Incoming::Event(v)) if v["type"] == SNAPSHOT));
         let mut waking = std::pin::pin!(tab.request(json!({"type":"prompt","message":"hi"})));

@@ -174,6 +174,7 @@ impl ProvidersView {
             source: Some("stored".into()),
             oauth: None,
             api_key: None,
+            account_sign_in: false,
         };
         self.remote = None;
         self.providers = vec![provider.clone()];

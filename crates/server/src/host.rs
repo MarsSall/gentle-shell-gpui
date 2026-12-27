@@ -6756,6 +6756,7 @@ mod tests {
             session_file: None,
             restored: false,
             named: false,
+            label: None,
             pane_token: token.into(),
             pane_handles: PaneHandles::default(),
             images: Images::default(),
