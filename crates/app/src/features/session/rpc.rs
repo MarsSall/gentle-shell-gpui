@@ -46,7 +46,7 @@ const DESKTOP_TIMEOUT: Duration = Duration::from_secs(10);
 /// status read audits every managed asset file.
 const DESKTOP_SLOW_TIMEOUT: Duration = Duration::from_secs(30);
 
-fn desktop_timeout(method: DesktopMethod) -> Duration {
+pub(super) fn desktop_timeout(method: DesktopMethod) -> Duration {
     match method {
         DesktopMethod::ListSessions
         | DesktopMethod::SwitchSession
@@ -59,7 +59,7 @@ fn desktop_timeout(method: DesktopMethod) -> Duration {
 
 /// Whether Pi's `get_commands` answer lists the Gentle Desktop extension. A
 /// failed request lists nothing, so its prompt is never sent.
-fn discovers_desktop(result: &Result<Value>) -> bool {
+pub(super) fn discovers_desktop(result: &Result<Value>) -> bool {
     result
         .as_ref()
         .is_ok_and(|data| desktop::registers_desktop(&parse_commands(data)))
@@ -457,11 +457,11 @@ impl SessionView {
             self.transcript.notice(NoticeLevel::Warning, report);
         }
         let asks = !applied.sends.is_empty();
-        self.send_desktop(applied.sends, cx);
+        self.send_voice(applied.sends, cx);
         // A gap seen while the voice request was in flight is due now that
         // it settled or rolled back.
-        let resync = self.desktop.flush_resync();
-        self.send_desktop(resync, cx);
+        let resync = self.voice_desktop_mut().flush_resync();
+        self.send_voice(resync, cx);
         if self.voice_lent && asks {
             // What only goes out tells nothing yet.
             cx.notify();
@@ -474,7 +474,7 @@ impl SessionView {
                 error: error.map(|error| language::text(cx, error)),
                 partial: applied.partial,
                 transcript: applied.transcript,
-                over: self.desktop.voice().machine().phase() == VoicePhase::Idle,
+                over: self.voice_desktop().voice().machine().phase() == VoicePhase::Idle,
             }));
             cx.notify();
             return;
@@ -511,7 +511,7 @@ impl SessionView {
                     }
                 }
             });
-        } else if self.desktop.voice().machine().phase() == VoicePhase::Idle
+        } else if self.voice_desktop().voice().machine().phase() == VoicePhase::Idle
             && !self.voice_provisional.is_none()
         {
             // Recording ended without a delivery (a cancel, a failure, a
@@ -526,7 +526,7 @@ impl SessionView {
     /// Send what the voice slice owes once the channel is free: the user's
     /// action first, then the status read the probe or a rollback owes.
     pub(super) fn sync_voice(&mut self, cx: &mut Context<Self>) {
-        let applied = self.desktop.voice_pump();
+        let applied = self.voice_desktop_mut().voice_pump();
         if !applied.sends.is_empty() || applied.report.is_some() {
             self.apply_voice(applied, cx);
         }

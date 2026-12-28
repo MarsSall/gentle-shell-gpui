@@ -41,12 +41,21 @@ impl SessionView {
         toggle: impl Fn(&mut Window, &mut App) + 'static,
         cx: &App,
     ) -> Option<AnyElement> {
-        let voice = self.desktop.voice();
-        if !voice.available() {
+        let voice = self.voice_desktop().voice();
+        // A remote tab's idle mic shows before this computer's dictation is
+        // up: the press starts it.
+        if !voice.available() && !self.voice_waits_here() {
             return None;
         }
         let machine = voice.machine();
-        let starting = machine.phase() == VoicePhase::Starting && !voice.start_unconfirmed();
+        // A press waiting for this computer's dictation to come up shows as
+        // the mic starting: Gentle Shell takes seconds to answer.
+        let phase = if self.voice_press_waits() {
+            VoicePhase::Starting
+        } else {
+            machine.phase()
+        };
+        let starting = phase == VoicePhase::Starting && !voice.start_unconfirmed();
         // `keyed`: the tooltip adds Voice's keys, which the name leaves out.
         let (icon, color, tip, active, keyed) = if machine.installing() {
             let installing = language::text(cx, "session.voice.installing");
@@ -59,7 +68,7 @@ impl SessionView {
             };
             (IconName::Download, ui::faint(), tip, false, false)
         } else {
-            match machine.phase() {
+            match phase {
                 VoicePhase::Transcribing => (
                     IconName::LoaderCircle,
                     ui::faint(),
@@ -121,7 +130,7 @@ impl SessionView {
             .into_any_element();
         // Only an open mic pulses. Opening and decoding are busy states,
         // not stop buttons.
-        Some(if starting || machine.phase() == VoicePhase::Transcribing {
+        Some(if starting || phase == VoicePhase::Transcribing {
             let (id, selector) = if starting {
                 ("voice-starting", "voice-starting")
             } else {
@@ -133,7 +142,7 @@ impl SessionView {
                 .child(ui::spinner(gpui_kit::component::Size::Small, color))
                 .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
                 .into_any_element()
-        } else if machine.phase() == VoicePhase::Recording {
+        } else if phase == VoicePhase::Recording {
             ui::pulse(
                 div()
                     .debug_selector(|| "voice-recording-pulse".into())
@@ -148,7 +157,7 @@ impl SessionView {
     /// The app's own confirmation before the model download: it names the
     /// size and that everything stays local, before anything is sent.
     pub(super) fn render_voice_confirm(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if !self.desktop.voice().confirming() || self.voice_lent {
+        if !self.voice_desktop().voice().confirming() || self.voice_lent {
             return None;
         }
         let weak = cx.entity().downgrade();
