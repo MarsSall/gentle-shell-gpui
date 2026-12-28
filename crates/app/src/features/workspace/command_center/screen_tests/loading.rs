@@ -521,6 +521,7 @@ fn the_other_session_of_its_tab_loads_on_its_own(cx: &mut TestAppContext) {
     act(&home.workspace, &mut home.cx, |ws, _, cx| {
         let pane = |title: &str| {
             Box::new(PaneTree::Leaf(SavedPane {
+                label: None,
                 kind: super::super::super::PaneKind::Agent,
                 cwd: std::env::temp_dir(),
                 path: None,
