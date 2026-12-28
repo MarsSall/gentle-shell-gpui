@@ -172,6 +172,7 @@ impl ProvidersView {
             base_url: None,
             configured: true,
             source: Some("stored".into()),
+            account_sign_in: false,
             oauth: None,
             api_key: None,
         };

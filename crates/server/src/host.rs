@@ -7092,6 +7092,7 @@ mod tests {
             named: false,
             pane_token: token.into(),
             pane_handles: PaneHandles::default(),
+            label: None,
             images: Images::default(),
             image_file: Arc::default(),
         });

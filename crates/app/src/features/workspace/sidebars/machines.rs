@@ -185,6 +185,7 @@ impl Workspace {
                 let session = ListedSession {
                     id: info.id.clone(),
                     title: info.title.clone(),
+                    shown: listed.shown_title(info, cx),
                     status: None,
                     cwd: info.cwd.clone(),
                 };

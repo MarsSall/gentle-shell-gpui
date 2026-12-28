@@ -109,8 +109,6 @@ impl Listener {
                 return Err(error);
             }
         };
-        // Closing the file isn't enough: a process being spawned has a copy.
-        let _ = bind_lock.unlock();
         Ok(Self {
             inner,
             token,
