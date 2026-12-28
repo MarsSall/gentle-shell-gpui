@@ -66,13 +66,13 @@ pub(crate) use machines::{
 pub(crate) use machines::{CloseOutcome, after_close, ask_session, listed_session, this_computer};
 pub use machines::{
     Machine, NOT_CONNECTED, State as MachineState, add as add_machine, asleep, browse,
-    close as close_session, engram_folder, engram_machines, files_folder, follow, is_server,
-    label_session, listed_folder_name, listed_session_folder, listed_title, make_host,
-    offers_close_undo, offers_engram, offers_exec, offers_files, open_session,
-    open_session_with_prompt, opening as opening_session, out_of_reach, reads_files_now,
-    remove as remove_machine, rename as rename_machine, runs_exec_now, server_label, serves,
-    session_cwd, session_folder, session_ref, start_here, start_there, take_first_prompt,
-    terminal_folder, this_machine,
+    close as close_session, engram_folder, engram_machines, file_writes_runner, files_folder,
+    follow, is_server, label_session, listed_folder_name, listed_session_folder, listed_title,
+    make_host, offers_close_undo, offers_engram, offers_exec, offers_file_writes, offers_files,
+    open_session, open_session_with_prompt, opening as opening_session, out_of_reach,
+    reads_files_now, remove as remove_machine, rename as rename_machine, runs_exec_now,
+    server_label, serves, session_cwd, session_folder, session_ref, start_here, start_there,
+    take_first_prompt, terminal_folder, this_machine,
 };
 pub(crate) use machines::{WAKE_WAIT, attach_deferred, attaches_when_asked};
 #[cfg(test)]
@@ -275,8 +275,8 @@ pub struct OpenDiff {
 }
 
 /// Show `path`, a file of the folder `root` on another machine (a remote
-/// tab's Files), read there, read-only: no file of this computer's is
-/// read, written or opened for it.
+/// tab's Files), read there, and saved there when its server changes
+/// files: no file of this computer's is read, written or opened for it.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = remote, no_json)]
 pub struct OpenFile {
@@ -333,7 +333,8 @@ pub fn opens_later(machine: &str, cx: &App) -> String {
 
 /// Why a file of `machine`'s, shown in a remote tab's Files or a pane,
 /// can't be edited, saved, created, renamed, moved, copied, deleted or
-/// opened in an app here: it is read there and shown read-only, and
+/// opened in an app here while its server doesn't change files: it is read
+/// there and shown read-only, and
 /// changing it is the job of that tab's agent or a terminal there.
 pub fn read_only(machine: &str, cx: &App) -> String {
     crate::shared::language::text(cx, "remote.files_read_only").replace("{}", machine)
