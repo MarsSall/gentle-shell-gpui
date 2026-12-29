@@ -2260,6 +2260,10 @@ const TITLE_TIMEOUT: Duration = Duration::from_secs(60);
 /// or thinking, on `asked`, with the tab's `model` when known; its stdout.
 /// Blocking; call off the UI thread.
 fn title_reply(cwd: &std::path::Path, model: Option<&str>, asked: &str) -> Option<String> {
+    // A test must not spend the developer's quota on a title, nor wait for it.
+    if cfg!(test) {
+        return None;
+    }
     let spec = crate::features::backend::shell_spec(cwd).ok()?;
     let mut args = vec!["--print", "--no-session", "--no-tools", "--thinking", "off"];
     if let Some(model) = model {
